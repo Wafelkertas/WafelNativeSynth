@@ -6,6 +6,15 @@
 #include <mutex>
 #include <algorithm>
 
+const int SINE_TABLE_SIZE = 2048;
+std::vector<float> sine_table(SINE_TABLE_SIZE);
+
+void initialize_sine_table() {
+    for (int i = 0; i < SINE_TABLE_SIZE; ++i) {
+        sine_table[i] = sin(2.0 * M_PI * i / SINE_TABLE_SIZE);
+    }
+}
+
 static SLObjectItf engineObject = nullptr;
 static SLEngineItf engineEngine;
 static SLObjectItf outputMixObject = nullptr;
@@ -31,17 +40,22 @@ void generateSamples(short *output, int numSamples) {
         double sample = 0.0;
 
         switch (waveform) {
-            case 0: // Sine
-                sample = sin(2.0 * M_PI * phase);
+            case 0: { // Sine
+                double table_pos = phase * SINE_TABLE_SIZE;
+                int index1 = static_cast<int>(table_pos);
+                int index2 = (index1 + 1) % SINE_TABLE_SIZE;
+                double frac = table_pos - index1;
+                sample = (1.0 - frac) * sine_table[index1] + frac * sine_table[index2];
                 break;
+            }
             case 1: // Square
-                sample = sin(2.0 * M_PI * phase) >= 0 ? 1.0 : -1.0;
+                sample = phase < 0.5 ? 1.0 : -1.0;
                 break;
             case 2: // Sawtooth
-                sample = 2.0 * (phase - floor(phase + 0.5));
+                sample = (2.0 * phase) - 1.0;
                 break;
             case 3: // Triangle
-                sample = 2.0 * fabs(2.0 * (phase - floor(phase + 0.5))) - 1.0;
+                sample = 4.0 * fabs(phase - 0.5) - 1.0;
                 break;
             default:
                 sample = 0.0;
@@ -64,6 +78,7 @@ void bufferCallback(SLAndroidSimpleBufferQueueItf bq, void *context) {
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_wafelkertas_nativesynths_NativeSynthEngine_initEngine(JNIEnv *, jobject) {
+    initialize_sine_table();
     SLresult result;
 
     // Create engine
